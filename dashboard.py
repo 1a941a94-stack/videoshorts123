@@ -11,6 +11,8 @@ from pathlib import Path
 from flask import Flask, render_template, request, redirect, url_for, abort, send_file, session, jsonify
 from pipeline import connect, add_source, DEFAULTS
 from banners import Banner
+from config_store import ConfigError, read_json, write_json as save_json
+from dashboard_safety import allowed_host, valid_csrf, log_tail, parse_job_log
 from publishing import init, add_account, enqueue, approve, measure, configure_auto, sync_ready
 
 ROOT=Path(__file__).resolve().parent
@@ -28,23 +30,34 @@ def create_app(root=ROOT):
     assets=root/'assets'
     lock=threading.Lock()
     preview_lock=threading.Lock()
+    backup_lock=threading.Lock()
     publisher={'process':None}
     manual_login={'process':None}
     job={'process':None,'action':None,'log':None,'started':None,'finished':None}
 
-    def read_json(path,default):
-        return json.loads(path.read_text(encoding='utf-8')) if path.exists() else default
-
-    def save_json(path,value):
-        temp=path.with_suffix('.tmp')
-        temp.write_text(json.dumps(value,ensure_ascii=False,indent=2),encoding='utf-8')
-        temp.replace(path)
-
     @app.before_request
     def guard():
-        if request.host.split(':')[0] not in ('localhost','127.0.0.1'): abort(403)
+        if not allowed_host(request.host): abort(403)
+        if request.endpoint=='healthz': return
         if 'csrf' not in session: session['csrf']=secrets.token_hex(24)
-        if request.method=='POST' and not secrets.compare_digest(request.form.get('csrf',''),session['csrf']): abort(403)
+        if request.method not in ('GET','HEAD','OPTIONS') and not valid_csrf(request.form.get('csrf',''),session.get('csrf')):
+            abort(403)
+
+    @app.after_request
+    def private_response(response):
+        response.headers['X-Content-Type-Options']='nosniff'
+        response.headers['X-Frame-Options']='DENY'
+        response.headers['Referrer-Policy']='no-referrer'
+        response.headers['Cross-Origin-Resource-Policy']='same-origin'
+        if request.endpoint!='static': response.headers['Cache-Control']='no-store'
+        return response
+
+    @app.errorhandler(ConfigError)
+    def invalid_config(error):
+        app.logger.warning('%s',error)
+        if request.path.startswith('/api/'):
+            return jsonify(error=str(error)),409
+        return render_template('config_error.html',error=str(error)),409
 
     next_trash_check=0
 
@@ -85,30 +98,10 @@ def create_app(root=ROOT):
                 job['finished']=time.time()
             started=job['started']
             elapsed=round((job['finished'] or time.time())-started) if started else 0
-            log=''
-            age=None
-            if job['log'] and job['log'].exists():
-                path=job['log']
-                age=max(0,round(time.time()-path.stat().st_mtime))
-                with path.open('rb') as fp:
-                    fp.seek(max(0,path.stat().st_size-65536))
-                    log=fp.read().decode('utf-8','replace')
+            log,age=log_tail(job['log'])
             action=job['action']
             preview_active=preview_lock.locked()
-        done=total=None
-        stage=detail=''
-        lines=[]
-        for line in log.splitlines():
-            if line.startswith('CF_PROGRESS '):
-                try: done,total=map(int,line.split()[1:])
-                except ValueError: pass
-            elif line.startswith('CF_STAGE '):
-                try:
-                    event=json.loads(line[9:])
-                    stage=event.get('stage','')
-                    detail=event.get('detail','')
-                except (ValueError,AttributeError): pass
-            else: lines.append(line)
+        parsed=parse_job_log(log)
         db=connect(dbpath)
         try:
             stats=dict(db.execute('SELECT status,count(*) FROM clips GROUP BY status').fetchall())
@@ -116,7 +109,7 @@ def create_app(root=ROOT):
             active=[dict(r) for r in db.execute("SELECT c.id,v.title FROM clips c JOIN videos v ON v.id=c.video_id WHERE c.status='running'")]
         finally: db.close()
         response=jsonify(running=running,preview_active=preview_active,result=result,action=action,elapsed=elapsed,log_age=age,
-            done=done,total=total,stage=stage,detail=detail,stats=stats,active=active,log='\n'.join(lines)[-18000:])
+            stats=stats,active=active,**parsed)
         response.headers['Cache-Control']='no-store'
         return response
 
@@ -156,11 +149,7 @@ def create_app(root=ROOT):
             proc=job['process']
             running=proc is not None and proc.poll() is None
             result=proc.poll() if proc else None
-            log=''
-            if job['log'] and job['log'].exists():
-                with job['log'].open('rb') as fp:
-                    fp.seek(max(0,job['log'].stat().st_size-12000))
-                    log=fp.read().decode('utf-8','replace')
+            log,_=log_tail(job['log'],limit=12000)
         return render_template('dashboard.html',sources=sources,telegram_channels=telegram_channels,videos=videos,clips=clips,stats=stats,total=total,
             running=running,result=result,log=log,action=job['action'],csrf=session['csrf'],
             clip_status=status,clip_query=query,clip_page=page,clip_count=clip_count,clip_batch=batch_id,
@@ -841,6 +830,25 @@ def create_app(root=ROOT):
         db=connect(dbpath)
         try: return jsonify(stats(root,db))
         finally: db.close()
+
+    @app.post('/storage/backup-database')
+    def storage_backup():
+        from data_integrity import backup
+        if not backup_lock.acquire(blocking=False):
+            return jsonify(error='Создание резервной копии уже выполняется'),409
+        try:
+            directory=root/'backups'
+            if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+                return jsonify(error='Недопустимый каталог резервных копий'),409
+            directory.mkdir(mode=0o700,exist_ok=True)
+            name=time.strftime('clipfactory-%Y%m%d-%H%M%S',time.gmtime())+'-'+secrets.token_hex(4)+'.sqlite3'
+            result=backup(dbpath,directory/name)
+            return jsonify(ok=result['ok'],file=name)
+        except (OSError,ValueError,sqlite3.Error):
+            app.logger.exception('Database backup failed')
+            return jsonify(error='Не удалось создать проверенную резервную копию. Исходная база не изменена.'),409
+        finally:
+            backup_lock.release()
 
     @app.post('/storage/clear-cache')
     def storage_clear():

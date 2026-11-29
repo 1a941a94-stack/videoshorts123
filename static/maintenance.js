@@ -21,4 +21,22 @@ $('clear-cache-form').addEventListener('submit',e=>{if(!confirm('Очистит�
 let last='';
 function show(){const hash=location.hash;if(hash===last)return;last=hash;if(hash==='#storage')storage();if(['#diagnostics','#performance','#settings','#ad-references'].includes(hash))diagnostics();}
 window.addEventListener('workspace-change',show);show();
+const backupForm=$('backup-database-form');
+if(backupForm){
+ backupForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const button=backupForm.querySelector('button');
+  const status=$('backup-database-status');
+  button.disabled=true;
+  status.textContent='Создание и проверка копии…';
+  try{
+   const response=await fetch(backupForm.action,{method:'POST',body:new FormData(backupForm),cache:'no-store'});
+   const data=await response.json();
+   if(!response.ok||!data.ok)throw Error(data.error||'Не удалось сохранить копию');
+   status.textContent='Копия проверена: backups/'+data.file;
+  }catch(error){
+   status.textContent=error.message||'Не удалось проверить результат резервного копирования';
+  }finally{button.disabled=false;}
+ });
+}
 })();

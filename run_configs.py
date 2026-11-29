@@ -1,18 +1,20 @@
 import json
 from pathlib import Path
+from config_store import ConfigError, read_json, write_json
 from production_runs import ENV_KEYS
 from short_templates import load as templates,validate
 from caption_style import from_form
 
 def load(root):
     p=Path(root)/'run-configs.json'
-    return json.loads(p.read_text(encoding='utf-8')) if p.exists() else {'last':'','items':{}}
+    data=read_json(p,{'last':'','items':{}})
+    if not isinstance(data.get('last'),str) or not isinstance(data.get('items'),dict) or any(not isinstance(v,dict) for v in data['items'].values()):
+        raise ConfigError('Неверная структура run-configs.json. Исходный файл сохранён.')
+    return data
 
 def write(root,data):
     p=Path(root)/'run-configs.json'
-    tmp=p.with_suffix('.tmp')
-    tmp.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8')
-    tmp.replace(p)
+    write_json(p,data)
 
 def save(root,form):
     name=form.get('name','').strip()
@@ -44,9 +46,9 @@ def resolve(root,item):
     path=root/'campaigns.json'
     if campaign:
         if not path.is_file(): raise ValueError('Campaign missing')
-        rows=json.loads(path.read_text(encoding='utf-8'))['campaigns']
+        rows=read_json(path,{'campaigns':[]})['campaigns']
         if not any(c['name']==campaign and c.get('enabled',True) for c in rows): raise ValueError('Campaign unavailable')
         env['CLIP_CAMPAIGN_NAME']=campaign
     perf=root/'performance.json'
-    env['CLIP_ENCODER']=json.loads(perf.read_text(encoding='utf-8')).get('encoder','cpu') if perf.exists() else 'cpu'
+    env['CLIP_ENCODER']=read_json(perf,{}).get('encoder','cpu')
     return dict(mode=item['mode'],env=env,campaigns=str(path) if campaign else None,auto_search=item['auto_search'])

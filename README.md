@@ -74,6 +74,11 @@ python data_integrity.py backup clipfactory.sqlite3 backups/clipfactory-before-u
 python data_integrity.py check backups/clipfactory-before-update.sqlite3
 ```
 
+The dashboard also exposes **Резервная копия базы** in the storage and
+maintenance area. It creates a verified local SQLite backup without downloading
+it to the browser. Settings writes are atomic; malformed settings files are
+reported rather than replaced with defaults.
+
 ## Windows: independent offline editing and acceptance test
 
 The standalone local editor uses Python 3.10+ (with Tkinter) and FFmpeg/ffprobe.

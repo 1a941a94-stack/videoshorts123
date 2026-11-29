@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClipFactory — настройки требуют внимания</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+</head>
+<body>
+<main>
+<section>
+<h1>Настройки требуют внимания</h1>
+<p>{{ error }}</p>
+<p>Файл настроек не сброшен. Проверьте его или восстановите сохранённую копию и обновите страницу.</p>
+<a href="{{ url_for('index') }}">Вернуться на главный экран</a>
+</section>
+</main>
+</body>
+</html>

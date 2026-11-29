@@ -1,7 +1,7 @@
 """Validated local template profiles for 1080x1920 output."""
-import json
 import re
 from pathlib import Path
+from config_store import ConfigError, read_json, write_json
 
 DEFAULT=dict(layout='circle',size=960,x=0,y=80,color='#172536',background='',border=0,border_color='#ffffff',fit='cover',auto_crop=True,source_zoom=100,source_pan_x=0,source_pan_y=0)
 
@@ -33,7 +33,10 @@ def validate(data):
 
 def load(root):
     p=Path(root)/'short-templates.json'
-    return json.loads(p.read_text(encoding='utf-8')) if p.is_file() else {}
+    data=read_json(p,{})
+    if any(not isinstance(v,dict) for v in data.values()):
+        raise ConfigError('Неверная структура short-templates.json. Исходный файл сохранён.')
+    return data
 
 def save(root,name,data):
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}',name): raise ValueError('Invalid template name')
@@ -44,7 +47,5 @@ def save(root,name,data):
     if len(profiles)>=100 and name not in profiles: raise ValueError('Template limit')
     profiles[name]=spec
     p=root/'short-templates.json'
-    temp=p.with_suffix('.tmp')
-    temp.write_text(json.dumps(profiles,ensure_ascii=False,indent=2),encoding='utf-8')
-    temp.replace(p)
+    write_json(p,profiles)
     return spec

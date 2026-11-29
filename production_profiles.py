@@ -1,11 +1,14 @@
 """Local production settings, separate from social API credentials."""
-import json
 import re
 from pathlib import Path
+from config_store import ConfigError, read_json, write_json
 
 def load(root):
     path=Path(root)/'production-profiles.json'
-    return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+    data=read_json(path,{})
+    if any(not isinstance(v,dict) for v in data.values()):
+        raise ConfigError('Неверная структура production-profiles.json. Исходный файл сохранён.')
+    return data
 
 def save(root,name,form,templates,campaigns):
     if not re.fullmatch(r'[a-zA-Z0-9_-]{1,48}',name): raise ValueError('Invalid profile name')
@@ -36,7 +39,5 @@ def save(root,name,form,templates,campaigns):
     profiles[name]=dict(platform=platform,handle=handle,template=template,campaign=campaign,
         captions=form.get('captions')=='1',caption_style=caption_style,font_size=font_size,caption_margin=margin,cover_mode=cover_mode,cover_title=cover_title,cover_color=cover_color,daily_limit=daily_limit,priority=priority,enabled=form.get('enabled','1')=='1')
     path=Path(root)/'production-profiles.json'
-    temp=path.with_suffix('.tmp')
-    temp.write_text(json.dumps(profiles,ensure_ascii=False,indent=2),encoding='utf-8')
-    temp.replace(path)
+    write_json(path,profiles)
     return profiles[name]

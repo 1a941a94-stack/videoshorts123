@@ -44,4 +44,4 @@ jobs:
       - run: ffmpeg -version
       - run: ffprobe -version
       - run: python -m compileall -q offline_studio.py quality.py data_integrity.py
-      - run: python -m unittest -v test_offline_studio test_quality test_data_integrity test_local_data_safety
+      - run: python -m unittest -v test_offline_studio test_quality test_data_integrity test_local_data_safety test_config_store test_dashboard_safety

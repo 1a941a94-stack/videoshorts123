@@ -25,3 +25,38 @@ class DashboardTest(unittest.TestCase):
             self.assertIsNone(response.json['result'])
             self.assertEqual(response.json['stats']['videos'],0)
             self.assertEqual(response.headers['Cache-Control'],'no-store')
+
+    def test_security_headers_and_invalid_csrf(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app=create_app(folder)
+            app.testing=True
+            client=app.test_client()
+            response=client.get('/healthz')
+            self.assertEqual(response.headers['Cache-Control'],'no-store')
+            self.assertEqual(response.headers['X-Frame-Options'],'DENY')
+            self.assertEqual(client.post('/sources',data={'csrf':'некорректно'}).status_code,403)
+
+    def test_corrupt_settings_has_explicit_error_and_is_not_reset(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'run-configs.json'
+            path.write_text('{',encoding='utf-8')
+            app=create_app(folder)
+            app.testing=True
+            result=app.test_client().get('/')
+            self.assertEqual(result.status_code,409)
+            self.assertEqual(path.read_text(encoding='utf-8'),'{')
+
+    def test_database_backup_through_dashboard(self):
+        from pathlib import Path
+        from data_integrity import check
+        with tempfile.TemporaryDirectory() as folder:
+            app=create_app(folder)
+            app.testing=True
+            client=app.test_client()
+            self.assertEqual(client.get('/').status_code,200)
+            with client.session_transaction() as s: csrf=s['csrf']
+            result=client.post('/storage/backup-database',data={'csrf':csrf})
+            self.assertEqual(result.status_code,200)
+            self.assertTrue(result.json['ok'])
+            self.assertTrue(check(Path(folder)/'backups'/result.json['file'])['ok'])

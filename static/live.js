@@ -16,7 +16,7 @@ async function poll(){
  $('live-stage').textContent=[stages[d.stage],d.detail].filter(Boolean).join(' · ')||'—';
  $('live-time').textContent=clock(Math.max(0,d.elapsed||0));
  const known=Number.isInteger(d.total)&&d.total>0&&Number.isInteger(d.done);
- const pct=known?Math.min(100,Math.round(d.done/d.total*100)):0;
+ const pct=known?Math.max(0,Math.min(100,Math.round(d.done/d.total*100))):0;
  $('live-track').classList.toggle('indeterminate',d.running&&!known);
  $('live-fill').style.width=known?pct+'%':d.running?'35%':'0%';
  if(known){$('live-track').setAttribute('aria-valuenow',pct);$('live-track').setAttribute('aria-valuemin',0);$('live-track').setAttribute('aria-valuemax',100)}else $('live-track').removeAttribute('aria-valuenow');
@@ -32,7 +32,7 @@ async function poll(){
   // Refresh results only, keeping form inputs and live log intact.
   const html=await fetch(location.pathname+location.search,{cache:'no-store'}).then(r=>r.text());
   const doc=new DOMParser().parseFromString(html,'text/html');
-  for(const id of ['videos','clips','telegram']){const old=$(id).querySelector('.table'),fresh=doc.getElementById(id).querySelector('.table');if(old&&fresh)old.replaceWith(fresh)}
+  for(const id of ['videos','clips','telegram']){const old=$(id)?.querySelector('.table'),fresh=doc.getElementById(id)?.querySelector('.table');if(old&&fresh)old.replaceWith(fresh)}
   const gallery=$('gallery-items'),freshGallery=doc.getElementById('gallery-items');
   if(gallery&&freshGallery){const selected=new Set([...gallery.querySelectorAll('input:checked')].map(x=>x.value));gallery.replaceChildren(...freshGallery.children);gallery.querySelectorAll('input[name="ids"]').forEach(x=>x.checked=selected.has(x.value));}
   window.dispatchEvent(new Event('clip-library-refresh'));
