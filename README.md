@@ -73,3 +73,33 @@ New-Item -ItemType Directory -Force backups
 python data_integrity.py backup clipfactory.sqlite3 backups/clipfactory-before-update.sqlite3
 python data_integrity.py check backups/clipfactory-before-update.sqlite3
 ```
+
+## Windows: independent offline editing and acceptance test
+
+The standalone local editor uses Python 3.10+ (with Tkinter) and FFmpeg/ffprobe.
+It opens one explicitly selected local video, trims a chosen 0.5–60 second
+interval, converts it to 1080×1920, and validates the exported MP4 before saving.
+It does not open network sources, account sessions or the publishing queue.
+
+Start from the checkout:
+
+```powershell
+python offline_studio.py --gui
+```
+
+Alternatively install the local editor and create a desktop shortcut:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-local-windows.ps1
+```
+
+Use the optional `-InstallDependencies` switch if you want the script to
+request missing Python/FFmpeg packages through Windows Package Manager.
+The installer only copies the offline editor files into
+`%LOCALAPPDATA%\ClipFactoryStudio`; it does not copy credentials or databases.
+Re-running it updates those files without deleting existing user media.
+
+The offline editor never overwrites an existing output. Select another filename
+if the chosen destination exists. Atomic no-overwrite export requires a local
+filesystem with hard-link support (such as NTFS). The integrated dashboard and
+external platform acceptance remain separate.
