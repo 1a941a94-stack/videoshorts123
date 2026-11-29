@@ -61,11 +61,25 @@ def factory_preflight(db, root, configs):
     accounts=[dict(r) for r in db.execute("""SELECT a.*, l.state AS lifecycle,
         EXISTS(SELECT 1 FROM publications p WHERE p.account_id=a.id AND p.status IN ('blocked','browser_blocked','uncertain')) AS issues
         FROM accounts a LEFT JOIN account_lifecycle l ON l.account_id=a.id
-        WHERE a.enabled=1 AND a.platform IN ('telegram','instagram','youtube')
+        WHERE a.enabled=1
         AND (l.state IS NULL OR l.state NOT IN ('archived','paused','review'))
         AND (l.state IS NULL OR l.state!='scheduled' OR l.start_at<=CAST(strftime('%s','now') AS INTEGER))""")]
-    connected=sum(describe(root,a)=='Локальные данные есть; вход не проверен' for a in accounts)
-    add('Подключения API',connected>0,f'Локальные данные: {connected} из {len(accounts)}; удалённый вход не проверен',False)
+    from account_sessions import init_checks
+    init_checks(db)
+    checks_by_account={r['account_id']:r for r in db.execute('SELECT * FROM account_connection_checks')}
+    labels={'instagram_browser':'Instagram — личный аккаунт','youtube':'YouTube — пользовательский канал',
+            'telegram':'Telegram — бот (не личный аккаунт)'}
+    for platform,label in labels.items():
+        subset=[a for a in accounts if a['platform']==platform]
+        local=[a for a in subset if describe(root,a)=='Локальные данные есть; вход не проверен']
+        verified=sum(bool(checks_by_account.get(a['id']) and checks_by_account[a['id']]['ok']) for a in local)
+        add(label,bool(subset) and len(local)==len(subset),
+            f'Включено: {len(subset)}; локальная сессия/ключ: {len(local)}; последняя проверка успешна: {verified}. Текущий удалённый вход не проверяется.',False)
+    for platform,label in [('vk','VK — личный аккаунт'),('tiktok','TikTok — личный аккаунт'),('dzen','Дзен — авторский аккаунт')]:
+        add(label,False,'Адаптер публикаций не реализован',False)
+    professional=sum(a['platform']=='instagram' for a in accounts)
+    if professional:
+        add('Instagram — профессиональный API',False,f'Включено: {professional}; не входит в готовность личных аккаунтов',False)
     if item:
         pending=db.execute("SELECT count(*) FROM clips WHERE status='pending' AND mode=?",(item['mode'],)).fetchone()[0]
         add('Исходники выбранного режима',pending>0,f'В очереди: {pending}; автоимпорт коротких видео из incoming-media при включённом автопоиске',False)
