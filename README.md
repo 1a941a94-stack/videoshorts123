@@ -79,6 +79,28 @@ maintenance area. It creates a verified local SQLite backup without downloading
 it to the browser. Settings writes are atomic; malformed settings files are
 reported rather than replaced with defaults.
 
+## Windows 11: installation and launch of the main dashboard
+
+Extract the repository to a normal writable folder (not Program Files).
+Double-click `Install-ClipFactory.cmd`. It installs missing Python 3.12,
+FFmpeg and Tesseract through Windows Package Manager, prepares English/Russian
+OCR data, installs the Python packages and verifies the Whisper runtime.
+The installer requires internet access for the packages and OCR files.
+If Windows Package Manager is unavailable, install the named prerequisites
+manually and rerun the setup.
+
+Then use the generated **ClipFactory** desktop shortcut or
+`Start-ClipFactory.cmd`. The existing main dashboard opens at
+http://127.0.0.1:8080/ after startup. Keep the console open while using it.
+The Windows launcher runs in manual-publication mode: use the existing media
+library and download finished videos to publish them yourself. The launcher
+does not start automatic external publication jobs.
+
+Models, OCR files, database, assets and outputs remain in this folder.
+The first speech transcription may download model weights; the setup check
+does not download the model. Re-running the installer preserves these files.
+Before updating the checkout, make a backup from the dashboard.
+
 ## Windows: independent offline editing and acceptance test
 
 The standalone local editor uses Python 3.10+ (with Tkinter) and FFmpeg/ffprobe.

@@ -60,3 +60,6 @@ data-before-restore-*/
 *.sqlite3-journal
 *.log
 *.tmp
+models/
+ocr-data/
+desktop.lock

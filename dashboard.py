@@ -21,6 +21,7 @@ def create_app(root=ROOT):
     root=Path(root).resolve()
     app=Flask(__name__,template_folder=str(ROOT/'templates'),static_folder=str(ROOT/'static'))
     app.secret_key=secrets.token_hex(32)
+    app.config['MANUAL_PUBLICATION']=os.getenv('CLIP_MANUAL_PUBLICATION','0')=='1'
     app.config.update(MAX_CONTENT_LENGTH=66*1024*1024, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict')
     dbpath=root/'clipfactory.sqlite3'
     out=root/'output'
@@ -63,7 +64,7 @@ def create_app(root=ROOT):
 
     @app.get('/healthz')
     def healthz():
-        return jsonify(ok=True)
+        return jsonify(ok=True,app='clipfactory')
 
     @app.before_request
     def trash_maintenance():
@@ -390,6 +391,8 @@ def create_app(root=ROOT):
 
     @app.post('/business/accounts/setup/<int:aid>/<operation>')
     def business_account_setup_action(aid,operation):
+        if app.config['MANUAL_PUBLICATION'] and operation in ('activate','login','check'):
+            return redirect(url_for('business_account_setup',aid=aid,error='В локальном режиме автоматическая отправка отключена.'),code=303)
         from account_setup import activate,SUPPORTED
         from account_sessions import check_connection,save_check
         from production_profiles import load
@@ -618,7 +621,7 @@ def create_app(root=ROOT):
                         return redirect(url_for('business',error='Не готова система: '+', '.join(issues)),code=303)
                 enable(db,operation=='start')
                 current=state(db)
-                if operation=='start':
+                if operation=='start' and not app.config['MANUAL_PUBLICATION']:
                     (root/'publication.stop').unlink(missing_ok=True)
                 if operation=='stop':
                     (root/'publication.stop').touch()
@@ -647,7 +650,7 @@ def create_app(root=ROOT):
                 from business_resources import state as resource_state
                 allowed=not any(resource_state(db)['over'])
                 db.commit()
-                if allowed and not (root/'publication.stop').exists() and not (publisher['process'] and publisher['process'].poll() is None):
+                if not app.config['MANUAL_PUBLICATION'] and allowed and not (root/'publication.stop').exists() and not (publisher['process'] and publisher['process'].poll() is None):
                     due=db.execute("SELECT 1 FROM publications WHERE status='approved' AND scheduled<=? LIMIT 1",(int(time.time()),)).fetchone()
                     if due:
                         try:
@@ -665,7 +668,7 @@ def create_app(root=ROOT):
                     # Plan opted-in publications locally; this never sends media.
                     # The separate publisher retains its own explicit start/stop.
                     from business_resources import state as resource_state
-                    if not any(resource_state(db)['over']):
+                    if not app.config['MANUAL_PUBLICATION'] and not any(resource_state(db)['over']):
                         db.commit()
                         queued=sync_ready(db)
                         if queued:
@@ -1523,6 +1526,8 @@ def create_app(root=ROOT):
 
     @app.post('/publishing/<action>')
     def publication_action(action):
+        if app.config['MANUAL_PUBLICATION'] and action in ('send','run','sync','configure'):
+            abort(409,'В локальном режиме публикации выполняются вручную.')
         db=init(connect(dbpath))
         try:
             if action=='account':

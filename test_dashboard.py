@@ -60,3 +60,17 @@ class DashboardTest(unittest.TestCase):
             self.assertEqual(result.status_code,200)
             self.assertTrue(result.json['ok'])
             self.assertTrue(check(Path(folder)/'backups'/result.json['file'])['ok'])
+
+    def test_manual_publication_mode_blocks_automatic_sends(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.dict('os.environ',{'CLIP_MANUAL_PUBLICATION':'1'}):
+                app=create_app(folder)
+            app.testing=True
+            client=app.test_client()
+            self.assertEqual(client.get('/').status_code,200)
+            with client.session_transaction() as s: csrf=s['csrf']
+            for action in ('send','run','sync','configure'):
+                response=client.post('/publishing/'+action,data={'csrf':csrf})
+                self.assertEqual(response.status_code,409,action)
+            self.assertEqual(client.get('/healthz').json['app'],'clipfactory')

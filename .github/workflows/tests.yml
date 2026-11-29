@@ -35,5 +35,17 @@ jobs:
       - run: ffmpeg -version
       - run: ffprobe -version
       - run: python -m pip install -r requirements-captions.txt -r requirements-telegram.txt
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($file in @('setup-windows.ps1','start-windows.ps1','windows-tools.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $file), [ref]$tokens, [ref]$errors
+            ) | Out-Null
+            if ($errors.Count) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
+          }
+      - run: python whisper_runtime_check.py
       - run: python -m compileall -q .
       - run: python -m unittest discover -v

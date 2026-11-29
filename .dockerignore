@@ -33,3 +33,7 @@ benchmark-result.json
 incoming-media/
 restore-staging.*/
 data-before-restore-*/
+
+models/
+ocr-data/
+desktop.lock
