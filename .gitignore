@@ -52,3 +52,11 @@ business-reports.lock
 
 data/
 backups/
+
+# Local working media and diagnostics may contain private user data
+incoming-media/
+restore-staging.*/
+data-before-restore-*/
+*.sqlite3-journal
+*.log
+*.tmp

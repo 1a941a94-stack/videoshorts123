@@ -1,5 +1,6 @@
 """Local word-timed captions; ASS rendering requires FFmpeg with libass."""
 import os
+import math
 import re
 import subprocess
 from functools import lru_cache
@@ -13,8 +14,10 @@ def model():
                         compute_type=os.getenv('CLIP_COMPUTE','int8' if device=='cpu' else 'float16'))
 
 def transcribe(source,start,end,wav):
-    subprocess.run(['ffmpeg','-v','error','-y','-ss',str(start),'-i',str(source),
-                    '-t',str(end-start),'-vn','-ac','1','-ar','16000',str(wav)],check=True)
+    if not math.isfinite(start) or not math.isfinite(end) or not 0<=start<end:
+        raise ValueError('Invalid transcription interval')
+    subprocess.run(['ffmpeg','-nostdin','-v','error','-y','-ss',str(start),'-i',str(source),
+                    '-t',str(end-start),'-vn','-ac','1','-ar','16000',str(wav)],check=True,timeout=120)
     segments,_=model().transcribe(str(wav),word_timestamps=True,vad_filter=True,
                                   language=os.getenv('CLIP_LANGUAGE') or None)
     return [(max(0,w.start),min(end-start,w.end),w.word.strip())
@@ -25,7 +28,7 @@ def stamp(t):
     return f'{n//360000}:{n//6000%60:02d}:{n//100%60:02d}.{n%100:02d}'
 
 def clean(s):
-    return s.replace('\\','／').replace('{','(').replace('}',')').replace('\n',' ')
+    return ' '.join(s.replace('\\','／').replace('{','(').replace('}',')').split())
 
 def ass(words,font='DejaVu Sans',size=64,margin=480,highlight='00D5FF',style=None):
     from caption_style import validate,bgr
@@ -51,8 +54,14 @@ Style: Default,{font},{size},&H00{primary},&H00{highlight},&H00{outline_color},&
 Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
 """
     groups=[]
-    for a,b,w in sorted(words):
-        if b<=a: continue
+    valid=[]
+    for a,b,w in words:
+        if not isinstance(w,str) or not w.strip(): continue
+        if not math.isfinite(a) or not math.isfinite(b) or b<=max(0,a): continue
+        a=max(0,a)
+        if stamp(a)==stamp(b): continue
+        valid.append((a,b,clean(w)))
+    for a,b,w in sorted(valid):
         if not groups or len(groups[-1])>=word_limit or a-groups[-1][-1][1]>.65 or sum(len(x[2])+1 for x in groups[-1])+len(w)>24:
             groups.append([])
         groups[-1].append((a,b,w))
@@ -63,7 +72,7 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
             continue
         for i,(a,b,w) in enumerate(group):
             if i+1<len(group): b=max(a,min(group[i+1][0],max(b,group[i+1][0] if group[i+1][0]-b<=.25 else b)))
-            if b<=a: continue
+            if b<=a or stamp(a)==stamp(b): continue
             text=' '.join(r'{\c&H'+highlight+r'&}'+clean(x[2])+r'{\c&H'+primary+r'&}' if j==i else clean(x[2]) for j,x in enumerate(group))
             lines.append(f'Dialogue: 0,{stamp(a)},{stamp(b)},Default,,0,0,0,,{text}')
     return head+'\n'.join(lines)+'\n'

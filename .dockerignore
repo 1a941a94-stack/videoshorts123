@@ -30,3 +30,6 @@ performance.json
 ad-brands.txt
 benchmark-result.json
 *.stop
+incoming-media/
+restore-staging.*/
+data-before-restore-*/

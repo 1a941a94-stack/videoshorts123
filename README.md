@@ -9,7 +9,10 @@ python -m venv .venv
 .venv\Scripts\python.exe -m unittest -v
 ```
 
-Autoposting is not implemented yet. Adaptive framing and optional local captions are available. Live YouTube extraction requires validation. Keep credentials outside Git.
+Adaptive framing and optional local captions are available. The code also
+contains a publication queue and platform-specific adapters. Adapter presence
+is not evidence of a successful real publication; externally connected
+features require a separate acceptance test. Keep credentials outside Git.
 
 ## Persistent pipeline
 
@@ -24,7 +27,7 @@ python pipeline.py retry
 python -m unittest -v
 ```
 
-Default filters: 10,000 views, 2–180 minutes, peak score >= 0.7, 45-second clips, three clips per scan per source video, 24-hour metadata cache. Override settings with `python pipeline.py --config settings.json scan`. Failed jobs can be retried up to three total attempts. Interrupted running jobs currently require manual recovery. No recurring scheduler or live integration test yet.
+Default filters: 10,000 views, 2–180 minutes, peak score >= 0.7, 45-second clips, three clips per scan per source video, 24-hour metadata cache. Override settings with `python pipeline.py --config settings.json scan`. Failed jobs can be retried up to three total attempts. The production controller and batch worker provide persistent recovery paths; live end-to-end validation remains separate from local tests.
 
 ## Local captions
 
@@ -45,7 +48,7 @@ Optional settings: CLIP_LANGUAGE (e.g. ru), CLIP_COMPUTE, CLIP_FONT_SIZE (defaul
 
 ## Local dashboard
 
-Install requirements and run `python dashboard.py`, then open http://127.0.0.1:8080/. The dashboard supports source management, search settings, scan and render jobs, retry, logs, video previews, and static banner campaign creation. It binds only to localhost; do not expose it to the public Internet. Do not run separate CLI workers simultaneously during initial testing. For optional captions install requirements-captions.txt. The UI is not yet integration-tested.
+Install requirements and run `python dashboard.py`, then open http://127.0.0.1:8080/. The dashboard supports source management, search settings, scan and render jobs, retry, logs, video previews, and static banner campaign creation. It binds only to localhost; do not expose it to the public Internet. Do not run separate CLI workers simultaneously during initial testing. For optional captions install requirements-captions.txt. The repository contains browser and route tests; results for a particular checkout must be verified.
 
 ## Autonomous production
 
@@ -53,4 +56,20 @@ Run `python supervisor.py --daily 30 --workers 1 --scan-interval 3600 --min-free
 
 ## Publication queue and accounting
 
-`python publishing.py account channel telegram @your_channel CLIP_TELEGRAM_TOKEN` registers an account (disabled initially). Set the token in the local environment, not Git. `python publishing.py enable 1` enables it. `python publishing.py draft 1 1 "Caption"` creates a draft for a completed clip. Review with `python publishing.py status`, approve with `python publishing.py approve 1`, then run `python publishing.py send` to deliver eligible approved drafts. Default account limit is two posts per rolling 24 hours, one hour apart. Telegram is the only implemented live adapter; other platforms are records only. Ambiguous upload outcomes block further sends for that account until reconciled. Record verified metrics with `python publishing.py measure 1 1000 700 700` (views, accepted views, revenue in kopecks). No live credentials or partner integration included.
+`python publishing.py account channel telegram @your_channel CLIP_TELEGRAM_TOKEN` registers an account (disabled initially). Set the token in the local environment, not Git. `python publishing.py enable 1` enables it. `python publishing.py draft 1 1 "Caption"` creates a draft for a completed clip. Review with `python publishing.py status`, approve with `python publishing.py approve 1`, then run `python publishing.py send` to deliver eligible approved drafts. Default account limit is two posts per rolling 24 hours, one hour apart. The Telegram bot adapter is implemented. Other adapter implementations and their capabilities differ; do not count an upload as public until visibility is confirmed. Ambiguous upload outcomes block further sends for that account until reconciled. Record verified metrics with `python publishing.py measure 1 1000 700 700` (views, accepted views, revenue in kopecks). No live credentials or partner integration included.
+
+## Offline database maintenance
+
+Before an update, create a private SQLite-only backup in an existing backup
+directory. This uses SQLite's online backup API (including committed WAL data).
+It verifies database integrity and foreign keys and refuses to overwrite existing
+files. Keep the resulting file private; it contains user data. The operation
+does not copy media, authorization sessions or configuration files, and is not
+a replacement for a complete data-directory backup.
+
+```powershell
+python data_integrity.py check clipfactory.sqlite3
+New-Item -ItemType Directory -Force backups
+python data_integrity.py backup clipfactory.sqlite3 backups/clipfactory-before-update.sqlite3
+python data_integrity.py check backups/clipfactory-before-update.sqlite3
+```

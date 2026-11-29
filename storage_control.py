@@ -5,7 +5,15 @@ import logging
 from pathlib import Path
 
 def size(path):
-    return sum(p.stat().st_size for p in path.rglob('*') if p.is_file() and not p.is_symlink()) if path.is_dir() else 0
+    if path.is_symlink() or not path.is_dir(): return 0
+    total=0
+    for p in path.rglob('*'):
+        try:
+            if not p.is_symlink() and p.is_file(): total+=p.stat().st_size
+        except FileNotFoundError:
+            # Render workers may atomically replace their temporary output.
+            continue
+    return total
 
 def stats(root,db):
     root=Path(root).resolve()
@@ -55,8 +63,9 @@ def purge(db,root,ids):
     return len(rows)
 
 def clear_cache(root):
-    cache=Path(root).resolve()/'output'/'source-cache'
-    if cache.is_symlink(): raise ValueError('Недопустимый путь кеша')
+    out=Path(root).resolve()/'output'
+    cache=out/'source-cache'
+    if out.is_symlink() or cache.is_symlink(): raise ValueError('Недопустимый путь кеша')
     if cache.is_dir(): shutil.rmtree(cache)
 
 RETENTION_SECONDS=30*24*60*60

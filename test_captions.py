@@ -13,3 +13,12 @@ class CaptionTest(unittest.TestCase):
         self.assertNotIn('Dialogue:',ass([]))
     def test_invalid_color(self):
         with self.assertRaises(ValueError): ass([],highlight='invalid')
+    def test_invalid_and_zero_length_timestamps(self):
+        s=ass([(float('nan'),1,'invalid'),(0,.001,'too short'),(-.2,.5,'valid'),(.5,1,'next')])
+        self.assertNotIn('invalid',s)
+        self.assertNotIn('too short',s)
+        self.assertIn('valid',s)
+        self.assertEqual(s.count('Dialogue:'),2)
+
+    def test_control_whitespace_cleaned(self):
+        self.assertEqual(clean('one\r\n\ttwo'),'one two')
