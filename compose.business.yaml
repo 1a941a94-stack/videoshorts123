@@ -9,6 +9,10 @@ services:
     environment:
       CLIP_DATA_ROOT: /data
       CLIP_BIND_HOST: 0.0.0.0
+      CLIP_DEVICE: "${CLIP_DEVICE:-cpu}"
+      CLIP_COMPUTE: "${CLIP_COMPUTE:-int8}"
+      CLIP_MODEL: "${CLIP_MODEL:-small}"
+      HF_HOME: /data/models
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
