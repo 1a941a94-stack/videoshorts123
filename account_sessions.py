@@ -13,9 +13,9 @@ def describe(root, account):
         except ValueError:
             return 'Некорректный ID канала'
     elif platform=='instagram_browser':
-        from instagram_browser import username
+        from instagram_browser import session_folder
         try:
-            folder=Path(root)/'instagram-sessions'/username(account['destination'])/'browser'
+            folder=session_folder(root,account['destination'])/'browser'
             present=folder.is_dir() and any(folder.iterdir())
         except (ValueError,OSError):
             return 'Сессия недоступна'
@@ -46,9 +46,9 @@ def check_connection(root, account):
     platform=account['platform']
     if platform=='instagram_browser':
         try:
-            from instagram_browser import username,verify_session
+            from instagram_browser import username,verify_session,session_folder
             handle=username(account['destination'])
-            folder=Path(root)/'instagram-sessions'/handle/'browser'
+            folder=session_folder(root,handle)/'browser'
             if not folder.is_dir(): return False,'Сначала выполните ручной вход Instagram'
             verify_session(root,handle)
             return True,'Сессия Instagram и имя аккаунта подтверждены'

@@ -39,8 +39,10 @@ def import_csv(db,raw):
         token=(row.get('token_env') or '').strip()
         if not name or len(name)>100 or platform not in PLATFORMS or len(dest)>200: raise ValueError(f'Строка {n}: неверный аккаунт')
         if platform=='instagram_browser':
-            if not re.fullmatch(r'[A-Za-z0-9_.]{1,30}',name): raise ValueError(f'Строка {n}: неверный Instagram username')
-            dest=name.lower(); token='LOCAL_BROWSER_SESSION'
+            from instagram_browser import username
+            try: dest=username(name)
+            except ValueError: raise ValueError(f'Строка {n}: неверный Instagram username') from None
+            token='LOCAL_BROWSER_SESSION'
         elif platform=='youtube':
             if not re.fullmatch(r'UC[A-Za-z0-9_-]{22}',dest): raise ValueError(f'Строка {n}: нужен YouTube channel ID')
             token='LOCAL_YOUTUBE_SESSION'

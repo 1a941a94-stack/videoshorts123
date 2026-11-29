@@ -10,13 +10,23 @@ class BrowserBlocked(Exception):
 
 def username(value):
     value=value.strip().lstrip('@').lower()
-    if not re.fullmatch(r'[a-z0-9_.]{1,30}',value): raise ValueError('Invalid Instagram username')
+    if not re.fullmatch(r'[a-z0-9_.]{1,30}',value) or value in ('.','..') or value.endswith('.') or re.fullmatch(r'(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?',value):
+        raise ValueError('Invalid or unsafe Instagram username')
     return value
+
+def session_folder(root,handle):
+    base=Path(root).resolve()/'instagram-sessions'
+    folder=base/username(handle)
+    if base.is_symlink() or folder.is_symlink() or (folder/'browser').is_symlink() or (folder/'session.lock').is_symlink():
+        raise ValueError('Unsafe session folder')
+    if folder.resolve().parent!=base.resolve():
+        raise ValueError('Unsafe session folder')
+    return folder
 
 @contextmanager
 def browser(root,handle):
     from playwright.sync_api import sync_playwright
-    folder=Path(root).resolve()/'instagram-sessions'/username(handle)
+    folder=session_folder(root,handle)
     folder.mkdir(parents=True,exist_ok=True)
     with FileLock(str(folder/'session.lock'),timeout=0),sync_playwright() as p:
         context=p.chromium.launch_persistent_context(str(folder/'browser'),headless=False,viewport={'width':1280,'height':900})
