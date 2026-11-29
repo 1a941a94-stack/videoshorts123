@@ -57,7 +57,8 @@ $env:TESSDATA_PREFIX = $ocrData
 $langs = & $env:CLIP_TESSERACT --list-langs
 if ($LASTEXITCODE -ne 0 -or 'rus' -notin $langs -or 'eng' -notin $langs) { throw 'Required OCR languages are unavailable' }
 
-& $python -m pip install --disable-pip-version-check -r requirements-captions.txt -r requirements-telegram.txt -r requirements-youtube.txt
+# Bypass the shared per-user wheel cache: a locked cache must not block setup.
+& $python -m pip install --no-cache-dir --disable-pip-version-check -r requirements-captions.txt -r requirements-telegram.txt -r requirements-youtube.txt
 if ($LASTEXITCODE -ne 0) { throw 'Python dependency installation failed' }
 & $python -m pip check
 if ($LASTEXITCODE -ne 0) { throw 'Python dependency conflict' }
